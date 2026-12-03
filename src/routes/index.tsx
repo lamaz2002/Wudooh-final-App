@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { ROLES, computeResult, type Role, type Result } from "../lib/wudooh-data";
+import { ROLES, computeResult, buildGapPlan, type Role, type Result, type PlanItem } from "../lib/wudooh-data";
+import logoAsset from "../assets/wudooh_logo.svg.asset.json";
+import iconAsset from "../assets/wudooh_icon.svg.asset.json";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -16,7 +18,7 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
-type Step = "welcome" | "setup" | "quiz" | "analyzing" | "result";
+type Step = "welcome" | "setup" | "quiz" | "analyzing" | "result" | "plan";
 const ar = (n: number) => n.toLocaleString("ar-SA");
 
 async function extractPdfText(file: File): Promise<string> {
@@ -39,9 +41,7 @@ async function extractPdfText(file: File): Promise<string> {
 
 function Logo() {
   return (
-    <span className="font-display text-[32px] font-bold leading-none text-primary">
-      و<span className="text-sky">ض</span>وح
-    </span>
+    <img src={logoAsset.url} alt="وضوح" width={100} height={48} className="h-12 w-auto self-start" />
   );
 }
 
@@ -101,7 +101,7 @@ function Index() {
         <div className="flex flex-1 flex-col">
           <Logo />
           <div className="flex flex-1 flex-col items-center justify-center text-center">
-            <div className="flex size-28 items-center justify-center rounded-full bg-primary font-display text-[56px] font-bold text-primary-foreground ring-8 ring-mist">و</div>
+            <img src={iconAsset.url} alt="" width={112} height={112} className="size-28 rounded-full ring-8 ring-mist" />
             <p className="mt-6 text-[14px] font-semibold leading-[22px] text-primary">خطوتك الأولى نحو وظيفة أوضح</p>
             <h1 className="mt-2 font-display text-[32px] font-bold leading-[44px]">أهلاً فيك في وضوح</h1>
             <p className="mt-3 text-muted-foreground">اعرف جاهزيتك الحقيقية لوظيفتك في التصميم، وش المهارات اللي ناقصتك، قبل ما تقدّم.</p>
@@ -243,9 +243,141 @@ function Index() {
             </div>
           </div>
           <p className="text-center text-[14px] leading-[22px] text-muted-foreground">تحليل مبسّط بالقواعد من كلمات سيرتك وإجاباتك، هو مؤشر للتوجيه، مو حكم نهائي</p>
-          <PrimaryButton onClick={restart}>فحص وظيفة جديدة</PrimaryButton>
+          <PrimaryButton onClick={() => setStep("plan")}>شوف خطة سد الفجوات</PrimaryButton>
+          <button onClick={restart} className="w-full rounded-xl border-2 border-primary py-4 text-[16px] font-semibold text-primary">فحص وظيفة جديدة</button>
         </div>
       )}
+
+      {step === "plan" && result && role && <PlanScreen role={role} result={result} onRestart={restart} />}
     </main>
+  );
+}
+
+const PRIORITY = {
+  top: { label: "الأولوية القصوى", cls: "bg-red-100 text-red-700" },
+  next: { label: "الأولوية التالية", cls: "bg-mist text-primary" },
+} as const;
+
+function PlanDetails({ item }: { item: PlanItem }) {
+  return (
+    <div className="flex flex-col gap-4 text-[14px] leading-[22px]">
+      <div>
+        <h4 className="font-semibold text-foreground">سبب الفجوة</h4>
+        <p className="mt-1 text-muted-foreground">{item.reason}</p>
+      </div>
+      <div>
+        <h4 className="font-semibold text-foreground">خطوات التطوير</h4>
+        <ol className="mt-2 flex flex-col gap-2">
+          {item.steps.map((st, i) => (
+            <li key={st} className="flex gap-2">
+              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-[12px] text-primary-foreground">{ar(i + 1)}</span>
+              <span>{st}</span>
+            </li>
+          ))}
+        </ol>
+      </div>
+      <div>
+        <h4 className="font-semibold text-foreground">مصادر التطوير</h4>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {item.resources.map((r) => <span key={r} className="rounded-full bg-mist px-3 py-0.5 text-primary">{r}</span>)}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+async function exportPlanPdf(el: HTMLElement, filename: string) {
+  const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import("html2canvas-pro"), import("jspdf")]);
+  const canvas = await html2canvas(el, { scale: 2, backgroundColor: "#F4F2ED", useCORS: true });
+  const pdf = new jsPDF({ unit: "mm", format: "a4" });
+  const pw = 210, ph = 297;
+  const imgH = (canvas.height * pw) / canvas.width;
+  const img = canvas.toDataURL("image/jpeg", 0.92);
+  for (let y = 0; y < imgH - 1; y += ph) {
+    if (y > 0) pdf.addPage();
+    pdf.addImage(img, "JPEG", 0, -y, pw, imgH);
+  }
+  pdf.save(filename);
+}
+
+function PlanScreen({ role, result, onRestart }: { role: Role; result: Result; onRestart: () => void }) {
+  const plan = buildGapPlan(result);
+  const [open, setOpen] = useState<number | null>(0);
+  const [busy, setBusy] = useState(false);
+  const printRef = useRef<HTMLDivElement>(null);
+
+  const save = async () => {
+    if (!printRef.current) return;
+    setBusy(true);
+    try { await exportPlanPdf(printRef.current, "wudooh-plan.pdf"); } finally { setBusy(false); }
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <Logo />
+        <button onClick={onRestart} className="rounded-full bg-mist px-3 py-1 text-[14px] font-semibold text-primary">فحص وظيفة جديدة</button>
+      </div>
+      <Stepper active={3} />
+      <div>
+        <p className="text-[14px] font-semibold leading-[22px] text-primary">خطة مخصصة لك</p>
+        <h1 className="font-display text-[32px] font-bold leading-[44px]">خطة سد الفجوات</h1>
+        <p className="mt-1 text-muted-foreground">ابدأ بالأولوية القصوى، ثم انتقل للمهارة التالية.</p>
+      </div>
+      {plan.map((item, i) => {
+        const on = open === i;
+        const p = PRIORITY[item.priority];
+        return (
+          <div key={item.skill.name} className="rounded-2xl bg-card shadow-(--shadow-card)">
+            <button onClick={() => setOpen(on ? null : i)} aria-expanded={on}
+              className="flex w-full items-center justify-between gap-3 p-5 text-start">
+              <div className="min-w-0">
+                <span className={`rounded-full px-3 py-0.5 text-[12px] font-semibold ${p.cls}`}>{p.label}</span>
+                <h3 className="mt-2 font-display text-[22px] font-bold leading-[32px]">{item.skill.name}</h3>
+                <p className="text-[14px] leading-[22px] text-muted-foreground">نسبتك الحالية ٪{ar(item.skill.score)}</p>
+              </div>
+              <span className={`shrink-0 text-xl text-primary transition ${on ? "rotate-180" : ""}`}>⌄</span>
+            </button>
+            {on && <div className="border-t px-5 pb-5 pt-4"><PlanDetails item={item} /></div>}
+          </div>
+        );
+      })}
+      <button onClick={save} disabled={busy}
+        className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#E0E7FF] py-4 text-[16px] font-semibold text-[#2563EB] disabled:opacity-60">
+        <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+        </svg>
+        {busy ? "جاري التجهيز…" : "حفظ الخطة كـ PDF"}
+      </button>
+
+      {/* Off-screen layout captured into the PDF */}
+      <div aria-hidden className="pointer-events-none fixed top-0 -left-[10000px]">
+        <div ref={printRef} dir="rtl" className="flex w-[794px] flex-col gap-5 bg-background p-10 text-foreground">
+          <img src={logoAsset.url} alt="" className="h-14 w-auto self-start" />
+          <div className="rounded-2xl bg-card p-6">
+            <p className="text-[14px] text-muted-foreground">المسمى الوظيفي</p>
+            <p dir="ltr" className="text-end font-display text-[26px] font-bold">{role.title}</p>
+            <p className="mt-3 text-[14px] text-muted-foreground">نسبة الجاهزية العامة</p>
+            <p className="font-display text-[32px] font-bold text-primary">٪{ar(result.overall)} — {result.level}</p>
+            <div className="mt-4 flex flex-col gap-3">
+              {result.skills.map((s) => (
+                <div key={s.name}>
+                  <div className="flex justify-between text-[14px]"><span>{s.name}</span><span className="font-semibold">٪{ar(s.score)}</span></div>
+                  <div className="mt-1 h-2 overflow-hidden rounded-full bg-mist"><div className="h-full rounded-full bg-primary" style={{ width: `${s.score}%` }} /></div>
+                </div>
+              ))}
+            </div>
+          </div>
+          <h2 className="font-display text-[26px] font-bold">خطة سد الفجوات</h2>
+          {plan.map((item) => (
+            <div key={item.skill.name} className="rounded-2xl bg-card p-6">
+              <span className={`rounded-full px-3 py-0.5 text-[12px] font-semibold ${PRIORITY[item.priority].cls}`}>{PRIORITY[item.priority].label}</span>
+              <h3 className="mb-3 mt-2 font-display text-[22px] font-bold">{item.skill.name} — ٪{ar(item.skill.score)}</h3>
+              <PlanDetails item={item} />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }

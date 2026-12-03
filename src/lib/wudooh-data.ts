@@ -100,7 +100,7 @@ export const ROLES: Role[] = [
   },
 ];
 
-export type SkillScore = { name: string; score: number };
+export type SkillScore = { name: string; score: number; right: number; total: number; cvHits: number };
 export type Result = { overall: number; level: string; title: string; summary: string; skills: SkillScore[] };
 
 /** Rule-based: each skill = 70% quiz accuracy + 30% CV keyword coverage. */
@@ -112,7 +112,7 @@ export function computeResult(role: Role, answers: number[], cvText: string): Re
     const quiz = qs.length ? right / qs.length : 0;
     const hits = s.keywords.filter((k) => cv.includes(k.toLowerCase())).length;
     const cvScore = Math.min(1, hits / Math.max(1, Math.ceil(s.keywords.length / 2)));
-    return { name: s.name, score: Math.round((quiz * 0.7 + cvScore * 0.3) * 100) };
+    return { name: s.name, right, total: qs.length, cvHits: hits, score: Math.round((quiz * 0.7 + cvScore * 0.3) * 100) };
   });
   const overall = Math.round(skills.reduce((a, s) => a + s.score, 0) / Math.max(1, skills.length));
   const sorted = [...skills].sort((a, b) => b.score - a.score);
@@ -124,4 +124,30 @@ export function computeResult(role: Role, answers: number[], cvText: string): Re
   else if (overall >= 45) { level = "متوسطة"; title = "عندك أساس، تحتاج تركيز"; }
   const summary = `مستواك أقوى في ${best}، وتحتاج تقوية في ${weak} قبل التقديم على وظيفة ${role.title}.`;
   return { overall, level, title, summary, skills };
+}
+
+export type PlanItem = { skill: SkillScore; priority: "top" | "next"; reason: string; steps: string[]; resources: string[] };
+
+/** The 3 weakest skills, lowest score first; the first is top priority. */
+export function buildGapPlan(result: Result): PlanItem[] {
+  return [...result.skills]
+    .sort((a, b) => a.score - b.score)
+    .slice(0, 3)
+    .map((s, i) => {
+      const quizPart = s.right === 0
+        ? `ما جاوبت صح على أي سؤال من أسئلة ${s.name} (٠ من ${s.total.toLocaleString("ar-SA")})`
+        : `جاوبت صح على ${s.right.toLocaleString("ar-SA")} من ${s.total.toLocaleString("ar-SA")} أسئلة في ${s.name}`;
+      const cvPart = s.cvHits === 0 ? "، وسيرتك ما فيها شي يوضّح خبرتك فيها." : "، وسيرتك تذكرها بشكل بسيط.";
+      return {
+        skill: s,
+        priority: i === 0 ? "top" : "next",
+        reason: quizPart + cvPart,
+        steps: [
+          `تعلّم: ادرس أساسيات ${s.name} من مصدر مجاني ودوّن أهم المفاهيم.`,
+          `طبّق: نفّذ مشروع صغير تطبّق فيه ${s.name} على مشكلة حقيقية.`,
+          `أثبت: أضف المشروع لملف أعمالك واذكر ${s.name} في سيرتك بنتيجة واضحة.`,
+        ],
+        resources: ["منصة ساتر", "كورسيرا (Google UX Design)", "يوتيوب"],
+      };
+    });
 }
