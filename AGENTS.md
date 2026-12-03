@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Wudooh decisions
+- Single route (/) with client-side step state; no persistence (PRD excludes saving).
+- Scoring is rule-based in src/lib/wudooh-data.ts (70% quiz, 30% CV keywords); tested in src/test/wudooh.test.ts.
+- CV text is read in the browser with pdfjs-dist, dynamically imported in the analyze step to stay SSR-safe.
