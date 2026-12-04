@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { ROLES, computeResult, buildGapPlan, type Role, type Result, type PlanItem } from "../lib/wudooh-data";
-import logoAsset from "../assets/wudooh_logo.svg.asset.json";
+import logoAsset from "../assets/wudooh_logo_clear.svg.asset.json";
 import iconAsset from "../assets/wudooh_icon.svg.asset.json";
 
 export const Route = createFileRoute("/")({
@@ -291,12 +291,33 @@ async function exportPlanPdf(el: HTMLElement, filename: string) {
   const canvas = await html2canvas(el, { scale: 2, backgroundColor: "#F4F2ED", useCORS: true });
   const pdf = new jsPDF({ unit: "mm", format: "a4" });
   const pw = 210, ph = 297;
-  const imgH = (canvas.height * pw) / canvas.width;
-  const img = canvas.toDataURL("image/jpeg", 0.92);
-  for (let y = 0; y < imgH - 1; y += ph) {
-    if (y > 0) pdf.addPage();
-    pdf.addImage(img, "JPEG", 0, -y, pw, imgH);
+  const ratio = canvas.width / el.offsetWidth; // canvas px per css px
+  const pagePx = Math.floor((ph / pw) * canvas.width);
+  const margin = Math.round(40 * ratio);
+  // Block boundaries (css px -> canvas px) so cards never split across pages
+  const blocks = Array.from(el.children as HTMLCollectionOf<HTMLElement>).map((c) => ({
+    top: Math.round(c.offsetTop * ratio), bottom: Math.round((c.offsetTop + c.offsetHeight) * ratio),
+  }));
+  const pages: [number, number][] = [];
+  let start = 0;
+  while (start < canvas.height) {
+    let end = start + pagePx - (start > 0 ? margin : 0);
+    if (end >= canvas.height) { pages.push([start, canvas.height]); break; }
+    const cut = blocks.find((b) => b.top < end && b.bottom > end && b.top > start);
+    if (cut) end = cut.top;
+    pages.push([start, end]);
+    start = cut ? cut.top : end;
   }
+  pages.forEach(([a, b], i) => {
+    const slice = document.createElement("canvas");
+    slice.width = canvas.width; slice.height = pagePx;
+    const ctx = slice.getContext("2d")!;
+    ctx.fillStyle = "#F4F2ED"; ctx.fillRect(0, 0, slice.width, slice.height);
+    const offset = i > 0 ? margin : 0;
+    ctx.drawImage(canvas, 0, a, canvas.width, b - a, 0, offset, canvas.width, b - a);
+    if (i > 0) pdf.addPage();
+    pdf.addImage(slice.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, pw, ph);
+  });
   pdf.save(filename);
 }
 
