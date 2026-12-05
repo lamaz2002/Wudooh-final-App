@@ -279,7 +279,7 @@ function PlanDetails({ item }: { item: PlanItem }) {
       <div>
         <h4 className="font-semibold text-foreground">مصادر التطوير</h4>
         <div className="mt-2 flex flex-wrap gap-2">
-          {item.resources.map((r) => <span key={r} className="rounded-full bg-mist px-3 py-0.5 text-primary">{r}</span>)}
+          {item.resources.map((r) => <a key={r.url} href={r.url} target="_blank" rel="noopener noreferrer" className="rounded-full bg-mist px-3 py-0.5 text-primary underline-offset-2 hover:underline">{r.name}</a>)}
         </div>
       </div>
     </div>

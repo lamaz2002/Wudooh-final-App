@@ -126,7 +126,29 @@ export function computeResult(role: Role, answers: number[], cvText: string): Re
   return { overall, level, title, summary, skills };
 }
 
-export type PlanItem = { skill: SkillScore; priority: "top" | "next"; reason: string; steps: string[]; resources: string[] };
+export type Resource = { name: string; url: string };
+export type PlanItem = { skill: SkillScore; priority: "top" | "next"; reason: string; steps: string[]; resources: Resource[] };
+
+const NN = "https://www.nngroup.com/articles/";
+const SATR = { name: "سطر", url: "https://satr.codes" };
+const GOOGLE_UX = { name: "كورسيرا (Google UX Design)", url: "https://www.coursera.org/professional-certificates/google-ux-design" };
+// Every URL here was checked to load (HTTP 200). Keyed by skill name.
+const RESOURCES: Record<string, Resource[]> = {
+  "بحث المستخدم": [{ name: "NN/g: الشخصيات (Personas)", url: NN + "persona/" }, { name: "NN/g: اختيار منهج البحث", url: NN + "which-ux-research-methods/" }, GOOGLE_UX],
+  "النماذج الأولية": [{ name: "NN/g: Wireflows", url: NN + "wireflows/" }, GOOGLE_UX, { name: "يوتيوب: قناة Figma", url: "https://www.youtube.com/@Figma" }],
+  "تصميم الواجهات": [{ name: "NN/g: التسلسل البصري", url: NN + "visual-hierarchy-ux-definition/" }, { name: "W3C: معيار التباين", url: "https://www.w3.org/WAI/WCAG21/Understanding/contrast-minimum.html" }, SATR],
+  "أنظمة التصميم": [{ name: "NN/g: أساسيات أنظمة التصميم", url: NN + "design-systems-101/" }, { name: "Material Design 3", url: "https://m3.material.io/" }, SATR],
+  "مناهج البحث": [{ name: "NN/g: اختيار منهج البحث", url: NN + "which-ux-research-methods/" }, { name: "NN/g: دليل مناهج البحث", url: NN + "ux-research-cheat-sheet/" }, GOOGLE_UX],
+  "اختبار قابلية الاستخدام": [{ name: "NN/g: أساسيات اختبار الاستخدام", url: NN + "usability-testing-101/" }, { name: "NN/g: التفكير بصوت عالي", url: NN + "thinking-aloud-the-1-usability-tool/" }, { name: "NN/g: ليش ٥ مستخدمين يكفون", url: NN + "why-you-only-need-to-test-with-5-users/" }],
+  "تحليل البيانات": [{ name: "NN/g: Affinity Diagram", url: NN + "affinity-diagram/" }, { name: "NN/g: دليل مناهج البحث", url: NN + "ux-research-cheat-sheet/" }, SATR],
+  "عرض النتائج": [{ name: "NN/g: دليل مناهج البحث", url: NN + "ux-research-cheat-sheet/" }, GOOGLE_UX, SATR],
+  "التفكير المنتجي": [{ name: "Atlassian: إدارة المنتج", url: "https://www.atlassian.com/agile/product-management" }, GOOGLE_UX, SATR],
+  "رحلة المستخدم": [{ name: "NN/g: خرائط الرحلة", url: NN + "journey-mapping-101/" }, { name: "NN/g: الرحلة مقابل User Flow", url: NN + "user-journeys-vs-user-flows/" }, GOOGLE_UX],
+  "التعاون مع الفريق": [{ name: "Atlassian: دليل Scrum", url: "https://www.atlassian.com/agile/scrum" }, { name: "Atlassian: إدارة المنتج", url: "https://www.atlassian.com/agile/product-management" }, SATR],
+  "الألوان والخطوط": [{ name: "W3C: معيار التباين", url: "https://www.w3.org/WAI/WCAG21/Understanding/contrast-minimum.html" }, { name: "Material Design 3", url: "https://m3.material.io/" }, SATR],
+  "التخطيط والشبكات": [{ name: "NN/g: استخدام الشبكات", url: NN + "using-grids-in-interface-designs/" }, { name: "Material Design 3", url: "https://m3.material.io/" }, SATR],
+  "أدوات التصميم": [{ name: "يوتيوب: قناة Figma", url: "https://www.youtube.com/@Figma" }, GOOGLE_UX, SATR],
+};
 
 /** The 3 weakest skills, lowest score first; the first is top priority. */
 export function buildGapPlan(result: Result): PlanItem[] {
@@ -147,7 +169,7 @@ export function buildGapPlan(result: Result): PlanItem[] {
           `طبّق: نفّذ مشروع صغير تطبّق فيه ${s.name} على مشكلة حقيقية.`,
           `أثبت: أضف المشروع لملف أعمالك واذكر ${s.name} في سيرتك بنتيجة واضحة.`,
         ],
-        resources: ["منصة ساتر", "كورسيرا (Google UX Design)", "يوتيوب"],
+        resources: RESOURCES[s.name] ?? [SATR, GOOGLE_UX],
       };
     });
 }
