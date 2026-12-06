@@ -1,5 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { summarizeGaps, type GapSummary } from "../lib/gap-summary.functions";
 import { ROLES, computeResult, buildGapPlan, type Role, type Result, type PlanItem } from "../lib/wudooh-data";
 import logoAsset from "../assets/wudooh_logo_clear.svg.asset.json";
 import iconAsset from "../assets/wudooh_icon.svg.asset.json";
@@ -248,7 +250,7 @@ function Index() {
         </div>
       )}
 
-      {step === "plan" && result && role && <PlanScreen role={role} result={result} onRestart={restart} />}
+      {step === "plan" && result && role && <PlanScreen role={role} result={result} answers={answers} onRestart={restart} />}
     </main>
   );
 }
@@ -321,8 +323,31 @@ async function exportPlanPdf(el: HTMLElement, filename: string) {
   pdf.save(filename);
 }
 
-function PlanScreen({ role, result, onRestart }: { role: Role; result: Result; onRestart: () => void }) {
-  const plan = buildGapPlan(result);
+function PlanScreen({ role, result, answers, onRestart }: { role: Role; result: Result; answers: number[]; onRestart: () => void }) {
+  const basePlan = useMemo(() => buildGapPlan(result), [result]);
+  const summarize = useServerFn(summarizeGaps);
+  const [ai, setAi] = useState<GapSummary[] | null>(null);
+  const [aiState, setAiState] = useState<"loading" | "done" | "error">("loading");
+  useEffect(() => {
+    let alive = true;
+    const skills = basePlan.map((p) => {
+      const def = role.skills.find((s) => s.name === p.skill.name);
+      const misses = role.questions
+        .map((q, i) => ({ q, i }))
+        .filter(({ q, i }) => q.skill === def?.id && answers[i] !== q.correct)
+        .map(({ q, i }) => ({ q: q.text, chose: q.options[answers[i] ?? -1] ?? "بدون إجابة", correct: q.options[q.correct] ?? "" }));
+      const { name, score, right, total, cvHits } = p.skill;
+      return { name, score, right, total, cvHits, misses };
+    });
+    summarize({ data: { role: role.title, skills } })
+      .then((r) => { if (!alive) return; if (r.items.length) { setAi(r.items); setAiState("done"); } else setAiState("error"); })
+      .catch(() => { if (alive) setAiState("error"); });
+    return () => { alive = false; };
+  }, [basePlan, role, answers, summarize]);
+  const plan = basePlan.map((p) => {
+    const s = ai?.find((x) => x.name === p.skill.name);
+    return s && s.steps.length === 3 ? { ...p, reason: s.reason, steps: s.steps } : p;
+  });
   const [open, setOpen] = useState<number | null>(0);
   const [busy, setBusy] = useState(false);
   const printRef = useRef<HTMLDivElement>(null);
@@ -344,6 +369,8 @@ function PlanScreen({ role, result, onRestart }: { role: Role; result: Result; o
         <p className="text-[14px] font-semibold leading-[22px] text-primary">خطة مخصصة لك</p>
         <h1 className="font-display text-[32px] font-bold leading-[44px]">خطة سد الفجوات</h1>
         <p className="mt-1 text-muted-foreground">ابدأ بالأولوية القصوى، ثم انتقل للمهارة التالية.</p>
+        {aiState === "loading" && <p className="mt-2 text-[14px] leading-[22px] text-primary" role="status">جاري تلخيص خطتك من إجاباتك…</p>}
+        {aiState === "error" && <p className="mt-2 text-[14px] leading-[22px] text-muted-foreground">ما قدرنا نجهّز التلخيص الذكي الحين، هذي خطة عامة.</p>}
       </div>
       {plan.map((item, i) => {
         const on = open === i;

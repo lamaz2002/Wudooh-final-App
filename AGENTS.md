@@ -34,3 +34,4 @@ use the editor.
 - Scoring is rule-based in src/lib/wudooh-data.ts (70% quiz, 30% CV keywords); tested in src/test/wudooh.test.ts.
 - CV text is read in the browser with pdfjs-dist, dynamically imported in the analyze step to stay SSR-safe.
 - Plan PDF is rendered from an off-screen DOM copy via html2canvas-pro + jsPDF, so the browser shapes Arabic RTL (jsPDF text cannot).
+- Gap-plan reason/steps are summarized by the AI Gateway (openai/gpt-6-astra) in src/lib/gap-summary.functions.ts; the rule-based text in buildGapPlan stays as fallback. Resources/links stay curated, never AI-generated.
